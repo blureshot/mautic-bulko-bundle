@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace MauticPlugin\MauticBulkoBundle\Tests\Unit;
 
 use MauticPlugin\MauticBulkoBundle\Mailer\BulkoTransportFactory;
+use MauticPlugin\MauticBulkoBundle\Mailer\TlsEsmtpTransport;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mailer\Exception\UnsupportedSchemeException;
 use Symfony\Component\Mailer\Transport\Dsn;
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 
 final class BulkoTransportFactoryTest extends TestCase
 {
@@ -38,24 +38,16 @@ final class BulkoTransportFactoryTest extends TestCase
         self::assertSame($expected, $this->factory->supports(Dsn::fromString($dsn)));
     }
 
-    public function testDefaultsToStarttlsOnPort587(): void
+    public function testBulkoSchemeDefaultsToImplicitTlsOnPort465(): void
     {
-        $transport = $this->factory->create(Dsn::fromString('bulko+smtp://user:secret@default'));
+        $transport = $this->factory->create(Dsn::fromString('bulko://user:secret@default'));
 
-        self::assertInstanceOf(EsmtpTransport::class, $transport);
+        self::assertInstanceOf(TlsEsmtpTransport::class, $transport);
         self::assertSame('smtp.bulko.io', $transport->getStream()->getHost());
-        self::assertSame(587, $transport->getStream()->getPort());
-        self::assertFalse($transport->getStream()->isTLS());
+        self::assertSame(465, $transport->getStream()->getPort());
+        self::assertTrue($transport->getStream()->isTLS());
         self::assertSame('user', $transport->getUsername());
         self::assertSame('secret', $transport->getPassword());
-    }
-
-    public function testCustomPort(): void
-    {
-        $transport = $this->factory->create(Dsn::fromString('bulko+smtp://u:p@default:2525'));
-
-        self::assertSame(2525, $transport->getStream()->getPort());
-        self::assertFalse($transport->getStream()->isTLS());
     }
 
     public function testSmtpsUsesImplicitTlsOnPort465(): void
@@ -64,6 +56,47 @@ final class BulkoTransportFactoryTest extends TestCase
 
         self::assertSame(465, $transport->getStream()->getPort());
         self::assertTrue($transport->getStream()->isTLS());
+    }
+
+    public function testSmtpSchemeUsesStarttlsOnPort587(): void
+    {
+        $transport = $this->factory->create(Dsn::fromString('bulko+smtp://u:p@default'));
+
+        self::assertInstanceOf(TlsEsmtpTransport::class, $transport);
+        self::assertSame(587, $transport->getStream()->getPort());
+        self::assertFalse($transport->getStream()->isTLS());
+    }
+
+    public function testCustomStarttlsPort(): void
+    {
+        $transport = $this->factory->create(Dsn::fromString('bulko+smtp://u:p@default:2525'));
+
+        self::assertSame(2525, $transport->getStream()->getPort());
+        self::assertFalse($transport->getStream()->isTLS());
+    }
+
+    public function testPort465IsAlwaysImplicitTls(): void
+    {
+        $transport = $this->factory->create(Dsn::fromString('bulko+smtp://u:p@default:465'));
+
+        self::assertSame(465, $transport->getStream()->getPort());
+        self::assertTrue($transport->getStream()->isTLS());
+    }
+
+    public function testResolveEndpoint(): void
+    {
+        self::assertSame(
+            ['host' => 'smtp.bulko.io', 'port' => 465, 'implicitTls' => true],
+            BulkoTransportFactory::resolveEndpoint(Dsn::fromString('bulko://u:p@default'))
+        );
+        self::assertSame(
+            ['host' => 'smtp.bulko.io', 'port' => 587, 'implicitTls' => false],
+            BulkoTransportFactory::resolveEndpoint(Dsn::fromString('bulko+smtp://u:p@default'))
+        );
+        self::assertSame(
+            ['host' => 'relay.example.net', 'port' => 2525, 'implicitTls' => false],
+            BulkoTransportFactory::resolveEndpoint(Dsn::fromString('bulko+smtp://u:p@relay.example.net:2525'))
+        );
     }
 
     public function testExplicitHostIsKept(): void

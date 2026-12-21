@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace MauticPlugin\MauticBulkoBundle\Mailer;
 
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
-
 /**
- * EsmtpTransport that can open the connection and authenticate without sending a message.
+ * TlsEsmtpTransport that can open the connection and authenticate without sending a message.
  * SmtpTransport::start() is private in Symfony 5.4, so the handshake is driven from here.
  */
-final class ProbeTransport extends EsmtpTransport
+final class ProbeTransport extends TlsEsmtpTransport
 {
     public function probe(): void
     {
